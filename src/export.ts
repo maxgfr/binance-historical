@@ -359,7 +359,9 @@ export async function exportKlines(
         (await exists(checkpointPath))
       )
         throw new DownloadError(
-          'Destination exists; use --resume for interrupted exports or --overwrite to replace it',
+          options.resume
+            ? 'Destination exists without a checkpoint, as after a complete export; leave out this symbol to resume the others, or use --overwrite to replace it'
+            : 'Destination exists; use --resume for interrupted exports or --overwrite to replace it',
           'DESTINATION_EXISTS',
         );
     }

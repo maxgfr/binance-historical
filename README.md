@@ -127,7 +127,15 @@ a cache kept for too long with `STALE_RESPONSE`. Periods that Binance has no
 candles for are accepted: they exist in the real history, so a page that lacks
 candles in the middle cannot be told from an outage of the exchange.
 
-After an interruption, repeat the original command with `--resume`.
+After an interruption, repeat the original command with `--resume`. When several
+symbols were requested, keep only those that did not finish: a complete export
+has no checkpoint left, and is refused with `DESTINATION_EXISTS`. For instance,
+if `ETHUSDT` failed in a download of `--pairs BTCUSDT,ETHUSDT`:
+
+```sh
+binance-historical download --pairs ETHUSDT --market usd-m \
+  --interval 1h --start 2024-01-01 --end 2024-02-01 --output ./data --resume
+```
 
 Keep the checkpoint and partial file together. A resumed operation retains the
 original reference instant and exchange clock, and validates the stored prefix

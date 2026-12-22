@@ -74,17 +74,19 @@ report and dates describe the requested slice, not a promise of continuous
 trading or complete exchange history.
 
 For an interrupted export whose result is `resumable: true`, rerun the same
-command and add `--resume`. This includes `EXPORT_LOCKED` results marked
+command and add `--resume`. After a batch, pass only the symbols that failed:
+a complete export has no checkpoint and answers `DESTINATION_EXISTS`. This includes `EXPORT_LOCKED` results marked
 resumable: their lock belongs to a writer that no longer runs, and `--resume`
-recovers it. Keep the original market, kind, symbols, dates, format,
-output path and open-candle policy. The checkpoint preserves the original
-reference instant; it does not extend the export through the current time.
+recovers it. Keep the original market, kind, dates, format, output path and
+open-candle policy. The checkpoint preserves the original reference instant; it does not extend the export through the current time.
 
 The downloader retries temporary network errors itself. On a persistent error,
 use the error code and message to decide whether to resume, correct a symbol,
 or report an unavailable market. Stop on bans and checkpoint corruption.
 `RESTRICTED_LOCATION` means Binance refuses the caller's location: report it,
 and use `--base-url` only with an endpoint the user names.
+`INVALID_RESPONSE` and `STALE_RESPONSE` mean the page did not match the
+request: nothing of it was written.
 Use `--overwrite` only when replacing the existing export is requested;
 it is mutually exclusive with `--resume`. Keep `.part` and
 `.checkpoint.json` files together until the export is finished.

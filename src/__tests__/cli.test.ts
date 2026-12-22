@@ -122,6 +122,35 @@ describe('actual CLI', () => {
       }
     },
   );
+  it('resumes a batch without the symbols that are complete', async () => {
+    const batch = [...args().slice(2), '--max-retries', '0', '--json'];
+    let ethFails = true;
+    http.get.mockImplementation(async (_url, config) => {
+      if (config!.params.symbol === 'ETHUSDT' && ethFails)
+        throw { response: { status: 503 } };
+      return { data: [row] };
+    });
+    await invoke('download', '--pairs', 'BTCUSDT,ETHUSDT', ...batch);
+    expect(process.exitCode).toBe(1);
+    ethFails = false;
+    stdout = '';
+    await invoke(
+      'download',
+      '--pairs',
+      'BTCUSDT,ETHUSDT',
+      ...batch,
+      '--resume',
+    );
+    const [btc, eth] = JSON.parse(stdout).results;
+    expect(eth.status).toBe('success');
+    expect(btc.error).toMatchObject({
+      code: 'DESTINATION_EXISTS',
+      message: expect.stringContaining('leave out this symbol'),
+    });
+    await fs.rm(eth.outputPath);
+    await invoke('download', '--pairs', 'ETHUSDT', ...batch, '--resume');
+    expect(process.exitCode).toBe(0);
+  });
   it.each([true, false])(
     'supports documented invocation (download=%s) and directory without trailing slash',
     async (subcommand) => {
