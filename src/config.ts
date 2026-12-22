@@ -147,7 +147,9 @@ export function validateDownload<M extends Market>(
     invalid(`Unknown market "${market}"`);
   const adapter = MARKETS[market];
   if (!adapter.intervals.includes(options.interval))
-    invalid(`Invalid interval "${options.interval}" for ${market}`);
+    invalid(
+      `Invalid interval "${options.interval}" for ${market}; use ${adapter.intervals.join(', ')}`,
+    );
   const kind: KlineKind = options.kind ?? 'trade';
   if (
     !Object.prototype.hasOwnProperty.call(KINDS, kind) ||

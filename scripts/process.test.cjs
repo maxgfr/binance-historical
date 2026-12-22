@@ -128,6 +128,30 @@ for (const signal of ['SIGINT', 'SIGKILL'])
       }
     },
   );
+test('a reader that closes the pipe early causes no crash', async () => {
+  const child = spawn(process.execPath, [binary, 'describe', '--json'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let errors = '';
+  child.stderr.on('data', (b) => {
+    errors += b;
+  });
+  child.stdout.destroy();
+  const code = await new Promise((resolve) => child.on('close', resolve));
+  assert.equal(errors, '');
+  assert.equal(code, 0);
+});
+test('an argument error is told once and says what is possible', () => {
+  const unknown = run(['download', '--nope']);
+  assert.equal(unknown.status, 2);
+  assert.equal(unknown.stderr, "Error: unknown option '--nope'\n");
+  const interval = run(['download', '--interval', '7h', '--market', 'usd-m']);
+  assert.equal(interval.status, 2);
+  assert.match(
+    interval.stderr,
+    /^Error: Invalid interval "7h" for usd-m; use 1m, 3m, .*, 1M\n$/,
+  );
+});
 test('capability discovery, help and version are side-effect free', () => {
   const result = run(['describe', '--json']);
   assert.equal(result.status, 0);

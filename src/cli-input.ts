@@ -145,7 +145,11 @@ export async function completeOptions(
       options.interval as BinanceInterval,
     )
   )
-    invalid('Invalid interval for market');
+    invalid(
+      `Invalid interval "${options.interval}" for ${options.market}; use ${MARKETS[
+        options.market as Market
+      ].intervals.join(', ')}`,
+    );
   if (options.pair !== undefined) normalizePair(options.pair);
   if (options.pairs !== undefined)
     options.pairs.split(',').forEach(normalizePair);

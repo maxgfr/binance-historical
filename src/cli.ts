@@ -137,18 +137,19 @@ export async function runCommand(argv: string[] = process.argv): Promise<void> {
     const program = createProgram(async (options) => {
       report = await download(options, controller.signal);
     });
-    if (machine) {
-      program.configureOutput({ writeErr: () => undefined });
-      program.commands.forEach((command) =>
-        command.configureOutput({ writeErr: () => undefined }),
-      );
-    }
+    // The error is reported below, once
+    for (const command of [program, ...program.commands])
+      command.configureOutput({ writeErr: () => undefined });
     await program.parseAsync(argv);
   } catch (error) {
     if (error instanceof CommanderError && error.exitCode === 0) return;
     const detail =
       error instanceof CommanderError
-        ? { code: 'INVALID_ARGUMENT', message: error.message, retryable: false }
+        ? {
+            code: 'INVALID_ARGUMENT',
+            message: error.message.replace(/^error: /, ''),
+            retryable: false,
+          }
         : errorReport(error);
     report = { schemaVersion: 1, status: 'error', results: [], error: detail };
   } finally {

@@ -19,6 +19,11 @@ export type { ExportOptions, ExportResult } from './export';
 export { DownloadError } from './config';
 
 if (require.main === module) {
+  // A reader such as `head` may close the pipe before the end
+  for (const stream of [process.stdout, process.stderr])
+    stream.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EPIPE') throw error;
+    });
   import('./cli')
     .then(({ runCommand }) => runCommand())
     .catch((error) => {
