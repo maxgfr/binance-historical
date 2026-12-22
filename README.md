@@ -42,6 +42,9 @@ If the local clock runs ahead of the exchange, the exchange clock decides.
 `--include-open` also includes the candle still forming at that instant.
 No candles are synthesized for periods without data.
 
+An option value that starts with a dash is written with an equals sign, as in
+`--output=-data`. `--output --json` is refused: the directory is missing.
+
 ```sh
 # Multiple symbols; one file per symbol
 binance-historical download --pairs BTCUSDT,ETHUSDT --market usd-m \

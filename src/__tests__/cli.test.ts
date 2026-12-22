@@ -68,6 +68,60 @@ afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 describe('actual CLI', () => {
+  it.each(
+    [
+      ['--output', '--json'],
+      ['-o', '--json'],
+      ['--output', '--jsno', '--json'],
+      ['--output', '-', '--json'],
+      ['--output', '-h', '--json'],
+      ['--base-url', '--json'],
+    ].map((args) => [args]),
+  )('refuses an option without its value: %j', async (extra) => {
+    const cwd = process.cwd();
+    process.chdir(dir);
+    try {
+      await invoke('download', ...args().slice(0, -2), ...extra);
+      expect(process.exitCode).toBe(2);
+      expect(JSON.parse(stdout).error).toMatchObject({
+        code: 'INVALID_ARGUMENT',
+        message: expect.stringContaining('Missing value for --'),
+      });
+      expect(await fs.readdir(dir)).toEqual([]);
+      expect(http.get).not.toHaveBeenCalled();
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+  it('takes a directory that starts with a dash after an equals sign', async () => {
+    const cwd = process.cwd();
+    process.chdir(dir);
+    try {
+      await invoke(
+        'download',
+        ...args().slice(0, -2),
+        '--output=-data',
+        '--json',
+      );
+      expect(process.exitCode).toBe(0);
+      expect(await fs.readdir(dir)).toEqual(['-data']);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+  it.each(['--base-url', '--bse-url'])(
+    'keeps the credentials given to %s out of the report',
+    async (flag) => {
+      const url = 'ftp://dummy:dummy@example.invalid';
+      for (const extra of [[flag, url], [`${flag}=${url}`]]) {
+        stdout = '';
+        await invoke('download', ...args(), ...extra, '--json');
+        expect(process.exitCode).toBe(2);
+        expect(JSON.parse(stdout).error.code).toBe('INVALID_ARGUMENT');
+        expect(stdout + stderr).not.toContain('dummy');
+      }
+    },
+  );
   it.each([true, false])(
     'supports documented invocation (download=%s) and directory without trailing slash',
     async (subcommand) => {

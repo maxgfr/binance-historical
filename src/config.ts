@@ -105,8 +105,11 @@ export function normalizeBaseUrl(value: string): string {
   } catch {
     // Reported below with the other invalid values.
   }
+  // The value is not repeated: it can hold credentials, even when it is not a URL.
   if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:'))
-    invalid(`Base URL must be an http(s) URL, got "${value}"`);
+    invalid(
+      'Base URL must be an http(s) URL, such as https://api.binance.us/api/v3',
+    );
   // A loop, not /\/+$/, which backtracks quadratically on runs of slashes.
   let end = value.length;
   while (end > 0 && value[end - 1] === '/') end--;

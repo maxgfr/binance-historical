@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { MARKETS } from './config';
 import { fieldsFor } from './export';
 import { candleSchema, reportSchema } from './contracts';
-import { downloadOptions } from './cli-input';
+import { checkValues, downloadOptions } from './cli-input';
 import type { CliOptions } from './cli-input';
 import { download, errorReport } from './cli-download';
 import type { RunReport } from './cli-download';
@@ -140,6 +140,7 @@ export async function runCommand(argv: string[] = process.argv): Promise<void> {
     // The error is reported below, once
     for (const command of [program, ...program.commands])
       command.configureOutput({ writeErr: () => undefined });
+    checkValues(argv.slice(2));
     await program.parseAsync(argv);
   } catch (error) {
     if (error instanceof CommanderError && error.exitCode === 0) return;
@@ -147,7 +148,10 @@ export async function runCommand(argv: string[] = process.argv): Promise<void> {
       error instanceof CommanderError
         ? {
             code: 'INVALID_ARGUMENT',
-            message: error.message.replace(/^error: /, ''),
+            // An unknown option is named without its value, which can be a secret.
+            message: error.message
+              .replace(/^error: /, '')
+              .replace(/^(unknown option '[^'=]*)=.*'/s, "$1'"),
             retryable: false,
           }
         : errorReport(error);

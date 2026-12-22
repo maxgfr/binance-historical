@@ -97,6 +97,24 @@ export function downloadOptions(command: Command): Command {
       'Emit one machine-readable report on stdout; implies non-interactive',
     );
 }
+/**
+ * Commander takes the next argument as the value of an option even when it is another option:
+ * `--output --json` would write into a directory called --json.
+ */
+export function checkValues(argv: string[]): void {
+  const options = downloadOptions(new Command()).options.filter(
+    (option) => option.required,
+  );
+  for (let i = 0; i < argv.length && argv[i] !== '--'; i++) {
+    const option = options.find(({ short, long }) =>
+      [short, long].includes(argv[i]),
+    );
+    if (option && argv[++i]?.startsWith('-'))
+      invalid(
+        `Missing value for ${option.long}. A value that starts with a dash is written ${option.long}=<value>`,
+      );
+  }
+}
 /** Prompt validator: the parser's message is shown inline instead of exiting later. */
 const check =
   (parse: (value: string) => unknown) =>

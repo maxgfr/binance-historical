@@ -218,6 +218,18 @@ describe('historical client', () => {
       'https://api.binance.us/api/v3/klines',
     );
   });
+  it.each([
+    'ftp://dummy:dummy@example.invalid',
+    'https://dummy:du/mmy@example.invalid',
+    'dummy:dummy@example.invalid',
+  ])('does not repeat the credentials of an invalid base URL: %s', (url) => {
+    expect(() => normalizeBaseUrl(url)).toThrow(
+      expect.objectContaining({
+        code: 'INVALID_ARGUMENT',
+        message: expect.not.stringMatching(/dummy|mmy/),
+      }),
+    );
+  });
   it('strips trailing slashes in linear time', () => {
     expect(normalizeBaseUrl('https://api.binance.us/api/v3///')).toBe(
       'https://api.binance.us/api/v3',
