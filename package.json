@@ -27,10 +27,10 @@
       "package.json"
     ],
     "targets": [
-      "node20-macos-x64",
-      "node20-macos-arm64",
-      "node20-linux-x64",
-      "node20-win-x64"
+      "node22-macos-x64",
+      "node22-macos-arm64",
+      "node22-linux-x64",
+      "node22-win-x64"
     ],
     "outputPath": "dist"
   },
@@ -59,10 +59,10 @@
     "prettier": "prettier --write './src/**/*.{ts,js,json}'",
     "release": "semantic-release",
     "build:binaries": "pkg . --out-path dist",
-    "build:binary:macos": "pkg . --target node20-macos-x64 --output dist/binance-historical-macos-x64",
-    "build:binary:macos-arm": "pkg . --target node20-macos-arm64 --output dist/binance-historical-macos-arm64",
-    "build:binary:linux": "pkg . --target node20-linux-x64 --output dist/binance-historical-linux-x64",
-    "build:binary:win": "pkg . --target node20-win-x64 --output dist/binance-historical-win-x64.exe",
+    "build:binary:macos": "pkg . --target node22-macos-x64 --output dist/binance-historical-macos-x64",
+    "build:binary:macos-arm": "pkg . --target node22-macos-arm64 --output dist/binance-historical-macos-arm64",
+    "build:binary:linux": "pkg . --target node22-linux-x64 --output dist/binance-historical-linux-x64",
+    "build:binary:win": "pkg . --target node22-win-x64 --output dist/binance-historical-win-x64.exe",
     "test:process": "node --test scripts/process.test.cjs",
     "test:package": "node scripts/package-smoke.cjs",
     "benchmark": "node scripts/benchmark.cjs",
@@ -99,6 +99,11 @@
     "typescript": "5.9.3"
   },
   "packageManager": "pnpm@10.8.1",
+  "pnpm": {
+    "overrides": {
+      "minimatch@^9": "^11.0.8"
+    }
+  },
   "types": "./build/index.d.ts",
   "engines": {
     "node": ">=20"

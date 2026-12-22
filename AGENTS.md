@@ -9,7 +9,7 @@ CLI tool and library to download historical klines (candlestick data) from the B
 - Jest + @swc/jest for tests
 - ESLint + Prettier for code quality
 - semantic-release for versioning
-- @yao-pkg/pkg for binary builds
+- @yao-pkg/pkg for binary builds (bundles Node.js 22; needs Node.js 22+ to run)
 
 ## Commands
 - `pnpm install` - install dependencies
@@ -36,7 +36,7 @@ CLI tool and library to download historical klines (candlestick data) from the B
   - `cli.ts` - Commander program, `describe`, exit codes
   - `cli-input.ts` - CLI options, validation and interactive prompts
   - `cli-download.ts` - batch download, output file names, progress, error reports
-  - `__tests__/` - Jest tests (axios is mocked)
+  - `__tests__/` - Jest tests (axios is mocked, except in `transport.test.ts`, which talks to a local server)
 - `scripts/` - process, package, skill and benchmark scripts
 - `skills/binance-historical/` - agent skill shipped in the npm package
 - `build/` - compiled output
