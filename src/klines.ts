@@ -50,6 +50,43 @@ function validateRows(data: unknown, kind: KlineKind): BinanceResponseData[] {
   }
   return data as BinanceResponseData[];
 }
+
+/**
+ * Refuses a page that does not answer its request: rows outside [from, to), out of order,
+ * repeated, or of another interval. Missing candles are accepted, and so are closes earlier
+ * than the interval: outages left both in the real history. Returns the earliest next open.
+ */
+function validatePage(
+  rows: BinanceResponseData[],
+  from: number,
+  to: number,
+  interval: BinanceInterval,
+  limit: number,
+): number {
+  if (rows.length > limit)
+    throw new DownloadError(
+      'Binance exceeded the requested page limit',
+      'INVALID_RESPONSE',
+    );
+  let earliest = from;
+  for (const row of rows) {
+    const next = windowEnd(row[0], interval, 1);
+    if (row[0] < earliest || row[0] >= to || row[6] >= next)
+      throw new DownloadError(
+        `Binance returned a page that does not match the request: unexpected ${interval} candle at ${row[0]}`,
+        'INVALID_RESPONSE',
+      );
+    earliest = next;
+  }
+  return earliest;
+}
+const outdated = () =>
+  new DownloadError(
+    'A cache between Binance and this computer returned an outdated page',
+    'STALE_RESPONSE',
+    true,
+  );
+
 function mapRow(
   row: BinanceResponseData,
   market: Market,
@@ -99,12 +136,18 @@ export interface Page {
   nextCursor: number;
   requests: number;
   retries: number;
+  /** Exchange clock that decided which candles were closed, when it is known. */
+  exchangeTime?: number;
 }
 
-/** Internal page seam used by the durable exporter. */
+/**
+ * Internal page seam used by the durable exporter. A resumed export passes the exchange clock
+ * of its first run, so that it selects the same candles.
+ */
 export async function* iteratePages(
   options: DownloadOptions<Market, KlineKind>,
   context = new RequestContext(),
+  initialExchangeTime?: number,
 ): AsyncGenerator<Page> {
   const config = validateDownload(options);
   let cursor = config.start;
@@ -115,7 +158,8 @@ export async function* iteratePages(
   let count = 0;
   let requests = 0;
   let retries = 0;
-  let lastOpen = -1;
+  let earliestOpen = config.start;
+  let generatedAt = Infinity;
   const { endpoint, param } = KINDS[config.kind];
   const url = `${config.baseUrl}/${endpoint}`;
   // The budget of another host (binance.us allows 1200) is unknown: rely on 429s.
@@ -123,10 +167,14 @@ export async function* iteratePages(
     config.baseUrl === config.adapter.baseUrl
       ? config.adapter.weightLimit
       : undefined;
-  const request = (params: Record<string, string | number>) =>
-    context.get(url, params, {
+  const request = (params: Record<string, string | number>) => {
+    generatedAt = Infinity;
+    return context.get(url, params, {
       ...options,
       weightLimit,
+      onCached: (time) => {
+        generatedAt = time;
+      },
       onRetry: () => {
         retries++;
         requests++;
@@ -139,6 +187,7 @@ export async function* iteratePages(
         });
       },
     });
+  };
   while (cursor < end) {
     checkAbort(options.signal);
     let nextCursor = Math.min(
@@ -155,22 +204,27 @@ export async function* iteratePages(
     });
     requests++;
     // A local clock running ahead must not pass a forming candle off as closed.
+    const exchangeTime = initialExchangeTime ?? context.serverTime;
     const closedBefore = Math.min(
       config.referenceTime,
-      context.serverTime ?? Infinity,
+      exchangeTime ?? Infinity,
     );
     const rows = validateRows(raw, config.kind);
-    if (rows.length > config.limit)
-      throw new DownloadError(
-        'Binance exceeded the requested page limit',
-        'INVALID_RESPONSE',
-      );
-    rows.sort((a, b) => a[0] - b[0]);
+    earliestOpen = validatePage(
+      rows,
+      Math.max(cursor, earliestOpen),
+      nextCursor,
+      config.interval,
+      config.limit,
+    );
+    // Candles that closed after a cached response was generated are unfinished or absent in it.
+    const closes = rows.map((row) => row[6]);
+    if (earliestOpen < nextCursor)
+      closes.push(windowEnd(earliestOpen, config.interval, 1) - 1);
+    if (closes.some((close) => close < closedBefore && close >= generatedAt))
+      throw outdated();
     const data: Candle[] = [];
     for (const row of rows) {
-      if (row[0] < cursor || row[0] >= nextCursor || row[0] <= lastOpen)
-        continue;
-      lastOpen = row[0];
       if (!config.includeOpen && row[6] >= closedBefore) continue;
       data.push(mapRow(row, config.market, config.kind));
     }
@@ -181,7 +235,7 @@ export async function* iteratePages(
       config.kind === 'trade' &&
       windowEnd(nextCursor, config.interval, config.limit) < end
     ) {
-      const [first] = validateRows(
+      const found = validateRows(
         await request({
           symbol: config.pair,
           interval: config.interval,
@@ -191,10 +245,13 @@ export async function* iteratePages(
         config.kind,
       );
       requests++;
-      nextCursor = first ? Math.min(end, Math.max(nextCursor, first[0])) : end;
+      validatePage(found, nextCursor, Infinity, config.interval, 1);
+      if (!found.length && generatedAt < Math.min(end, closedBefore))
+        throw outdated();
+      nextCursor = found.length ? Math.min(end, found[0][0]) : end;
     }
     count += data.length;
-    yield { data, nextCursor, requests, retries };
+    yield { data, nextCursor, requests, retries, exchangeTime };
     cursor = nextCursor;
     options.onProgress?.({
       pair: config.pair,

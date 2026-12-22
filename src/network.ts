@@ -42,7 +42,7 @@ export class RequestContext {
   private nextAt = 0;
   private cooldown = 0;
   private banned?: DownloadError;
-  /** Exchange clock at the first response, in whole seconds; undefined without a Date header. */
+  /** Exchange clock at the first response, to the second; undefined without a Date header. */
   serverTime?: number;
 
   async get(
@@ -56,6 +56,8 @@ export class RequestContext {
       weightLimit?: number;
       signal?: AbortSignal;
       onRetry?: () => void;
+      /** Called when a cache answered, with the instant the exchange generated the response. */
+      onCached?: (generatedAt: number) => void;
     },
   ): Promise<unknown> {
     const { signal } = options;
@@ -76,8 +78,23 @@ export class RequestContext {
           signal,
           timeout: options.timeoutMs ?? 30000,
         });
+        // Any other success, such as 206, carries something else than the requested page.
+        const { status = 200 } = response;
+        if (status !== 200)
+          throw new DownloadError(
+            `Binance answered with HTTP ${status} instead of a complete page`,
+            'INVALID_RESPONSE',
+            false,
+            status,
+          );
         const date = Date.parse(String(response.headers?.['date']));
-        if (Number.isFinite(date)) this.serverTime ??= date;
+        if (Number.isFinite(date)) {
+          // Date is when the exchange generated the response, Age how long a cache kept it.
+          const age = Number(response.headers?.['age'] ?? 0);
+          const cachedFor = Number.isSafeInteger(age) && age > 0 ? age : 0;
+          this.serverTime ??= date + cachedFor * 1000;
+          if (cachedFor) options.onCached?.(date);
+        }
         const used = Number(response.headers?.['x-mbx-used-weight-1m']);
         if (options.weightLimit && used >= options.weightLimit * 0.9) {
           // Pause every worker until the weight window resets, before a 429.
@@ -87,6 +104,7 @@ export class RequestContext {
         return response.data;
       } catch (error) {
         checkAbort(signal);
+        if (error instanceof DownloadError) throw error;
         const e = error as {
           message?: string;
           code?: string;

@@ -17,15 +17,18 @@ const truncate = (response: ServerResponse) => {
   setTimeout(() => response.destroy(), 20);
 };
 
-describe('truncated responses', () => {
+describe('incomplete responses', () => {
   let server: Server;
   let requests = 0;
   let truncated = 0;
+  let status = 200;
   beforeEach(async () => {
     requests = 0;
+    truncated = 0;
+    status = 200;
     server = createServer((_request, response) => {
       if (requests++ < truncated) return truncate(response);
-      response.writeHead(200, { 'content-type': 'application/json' });
+      response.writeHead(status, { 'content-type': 'application/json' });
       response.end(body);
     });
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -52,4 +55,15 @@ describe('truncated responses', () => {
       retryable: true,
     });
   });
+  it.each([202, 203, 206])(
+    'fails on HTTP %i instead of taking it for a complete page',
+    async (code) => {
+      status = code;
+      await expect(load(3)).rejects.toMatchObject({
+        code: 'INVALID_RESPONSE',
+        status: code,
+      });
+      expect(requests).toBe(1);
+    },
+  );
 });

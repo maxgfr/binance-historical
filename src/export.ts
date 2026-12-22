@@ -1,7 +1,7 @@
 import { createReadStream, promises as fs } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { DownloadError, validateDownload } from './config';
 import { iteratePages } from './klines';
 import type { Candle } from './klines';
@@ -71,6 +71,8 @@ interface Checkpoint {
   version: 1;
   fingerprint: string;
   referenceTime: number;
+  /** Exchange clock of the first run; absent when unknown, and in checkpoints up to 2.2.1. */
+  exchangeTime?: number;
   cursor: number;
   count: number;
   offset: number;
@@ -126,15 +128,36 @@ async function saveCheckpoint(
 ): Promise<void> {
   const payload = JSON.stringify(checkpoint);
   const checksum = createHash('sha256').update(payload).digest('hex');
-  const temp = `${path}.tmp`;
-  const file = await fs.open(temp, 'w');
+  // A name of its own, created only if it is free: `${path}.tmp` may be a file of the user.
+  const temp = `${path}.${randomUUID()}.tmp`;
+  const file = await fs.open(temp, 'wx');
   try {
-    await file.writeFile(JSON.stringify({ ...checkpoint, checksum }));
-    await file.sync();
-  } finally {
-    await file.close();
+    try {
+      await file.writeFile(JSON.stringify({ ...checkpoint, checksum }));
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await fs.rename(temp, path);
+  } catch (error) {
+    await fs.rm(temp, { force: true });
+    throw error;
   }
-  await fs.rename(temp, path);
+}
+/** Whether a checkpoint file was written by this tool, damaged or not. */
+async function isCheckpoint(path: string): Promise<boolean> {
+  try {
+    const { version, fingerprint, prefixHash } = JSON.parse(
+      await fs.readFile(path, 'utf8'),
+    );
+    return (
+      version === 1 &&
+      typeof fingerprint === 'string' &&
+      typeof prefixHash === 'string'
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function readHash(path: string, length: number, signal?: AbortSignal) {
@@ -172,7 +195,8 @@ export async function exportKlines(
       'INVALID_ARGUMENT',
     );
   const outputPath = resolve(options.outputPath);
-  const partPath = `${outputPath}.part`;
+  const progressPath = `${outputPath}.part`;
+  let partPath = progressPath;
   const checkpointPath = `${outputPath}.checkpoint.json`;
   const lockPath = `${outputPath}.lock`;
   const fingerprint = createHash('sha256')
@@ -208,6 +232,8 @@ export async function exportKlines(
     completed: false,
     prefixHash: createHash('sha256').digest('hex'),
   };
+  /** Progress of an earlier export exists: it stays until its replacement is complete. */
+  let keepsProgress = false;
   let resumed = false;
   let createdPart = false;
   let hash = createHash('sha256');
@@ -217,9 +243,16 @@ export async function exportKlines(
         const stat = await fs.stat(outputPath);
         checkpoint.replacedFile = { size: stat.size, mtimeMs: stat.mtimeMs };
       }
-      // Keep an existing final export intact until its replacement is complete.
-      await fs.rm(partPath, { force: true });
-      await fs.rm(checkpointPath, { force: true });
+      keepsProgress =
+        (await exists(progressPath)) || (await exists(checkpointPath));
+      if (keepsProgress) {
+        if (!(await isCheckpoint(checkpointPath)))
+          throw new DownloadError(
+            `Without a checkpoint of this tool, these files may be yours: ${progressPath}, ${checkpointPath}. Move or delete them to use --overwrite`,
+            'DESTINATION_EXISTS',
+          );
+        partPath = `${outputPath}.${randomUUID()}.part`;
+      }
     } else if (options.resume && (await exists(checkpointPath))) {
       try {
         const parsed = JSON.parse(await fs.readFile(checkpointPath, 'utf8'));
@@ -243,6 +276,7 @@ export async function exportKlines(
           checkpoint.referenceTime,
           checkpoint.requests,
           checkpoint.retries,
+          checkpoint.exchangeTime ?? 0,
         ].every((n) => Number.isSafeInteger(n) && n >= 0) ||
         checkpoint.cursor < config.start ||
         checkpoint.cursor > config.end ||
@@ -343,7 +377,7 @@ export async function exportKlines(
       checkpoint.offset = Buffer.byteLength(header);
       hash.update(header);
       checkpoint.prefixHash = hash.copy().digest('hex');
-      await saveCheckpoint(checkpointPath, checkpoint);
+      if (!keepsProgress) await saveCheckpoint(checkpointPath, checkpoint);
     }
     if (!checkpoint.completed) {
       const initialCount = checkpoint.count;
@@ -370,6 +404,7 @@ export async function exportKlines(
               }),
           },
           context,
+          checkpoint.exchangeTime,
         )) {
           checkAbort(options.signal);
           let text = '';
@@ -392,8 +427,9 @@ export async function exportKlines(
             offset: checkpoint.offset + Buffer.byteLength(text),
             requests: initialRequests + page.requests,
             retries: initialRetries + page.retries,
+            exchangeTime: page.exchangeTime,
           };
-          await saveCheckpoint(checkpointPath, checkpoint);
+          if (!keepsProgress) await saveCheckpoint(checkpointPath, checkpoint);
         }
       }
       checkAbort(options.signal);
@@ -407,7 +443,7 @@ export async function exportKlines(
         offset: checkpoint.offset + Buffer.byteLength(footer),
         completed: true,
       };
-      await saveCheckpoint(checkpointPath, checkpoint);
+      if (!keepsProgress) await saveCheckpoint(checkpointPath, checkpoint);
     }
     await file.close();
     file = undefined;
@@ -449,6 +485,8 @@ export async function exportKlines(
         await fs.rename(partPath, outputPath);
       }
     }
+    // The data file first: without its checkpoint, it could not be told from a file of the user.
+    if (keepsProgress) await fs.rm(progressPath, { force: true });
     await fs.rm(checkpointPath, { force: true });
     return {
       pair: config.pair,
@@ -462,16 +500,17 @@ export async function exportKlines(
     };
   } catch (error) {
     // Nothing was committed, so there is nothing to resume: let a rerun start clean.
+    // A replacement that failed leaves the earlier progress as the one to resume.
     if (
       createdPart &&
-      !checkpoint.completed &&
-      checkpoint.cursor === config.start
+      (keepsProgress ||
+        (!checkpoint.completed && checkpoint.cursor === config.start))
     ) {
       await file?.close();
       file = undefined;
       await Promise.allSettled([
         fs.rm(partPath, { force: true }),
-        fs.rm(checkpointPath, { force: true }),
+        ...(keepsProgress ? [] : [fs.rm(checkpointPath, { force: true })]),
       ]);
     }
     throw error;

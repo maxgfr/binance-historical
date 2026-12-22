@@ -25,6 +25,11 @@ const row = (t: number) => [
   '7.5',
   '0',
 ];
+/** Written by the code of 2.2.1 after one page of the export below: it must stay resumable. */
+const PART_221 =
+  '[{"openTime":1704067200000,"open":"1","high":"2","low":"0.5","close":"1.5","volume":"10","closeTime":1704067259999,"quoteAssetVolume":"15","trades":2,"takerBaseAssetVolume":"5","takerQuoteAssetVolume":"7.5","ignored":"0"}';
+const CHECKPOINT_221 =
+  '{"version":1,"fingerprint":"dd18b49ec6c93836de8c6f01dc4fc36194bf10165055e207ca4e99c8836bff15","referenceTime":1797960928134,"cursor":1704067260000,"count":1,"offset":221,"requests":1,"retries":0,"completed":false,"prefixHash":"a1f448dd3f9f549d073e6e97f7f2f03fa36f8dc5bc64b3f859ce2281501917d4","checksum":"9620e0625c77520ad883aaea744c5a30f2a29e04e4606d3057251f485b99f67a"}';
 let dir: string;
 let options: ExportOptions;
 function respond() {
@@ -116,6 +121,132 @@ describe('durable exports', () => {
     respond();
     expect((await exportKlines({ ...options, resume: true })).count).toBe(3);
     expect(await fs.readFile(options.outputPath, 'utf8')).toBe(old);
+  });
+  const names = () => fs.readdir(join(dir, 'nested'));
+  /** Leaves one saved candle and its checkpoint, and returns both files. */
+  const interrupt = async () => {
+    http.get
+      .mockReset()
+      .mockResolvedValueOnce({ data: [row(start)] })
+      .mockRejectedValue({ response: { status: 503 } });
+    await expect(
+      exportKlines({ ...options, maxRetries: 0 }),
+    ).rejects.toMatchObject({ status: 503 });
+    return progress();
+  };
+  const progress = () =>
+    Promise.all(
+      ['part', 'checkpoint.json'].map((suffix) =>
+        fs.readFile(`${options.outputPath}.${suffix}`, 'utf8'),
+      ),
+    );
+  it.each([
+    ['page one again', () => ({ data: [row(start)] })],
+    [
+      'HTTP 206',
+      (t: number) => ({ status: t === start ? 200 : 206, data: [row(t)] }),
+    ],
+  ])(
+    'keeps the previous export when its replacement gets %s',
+    async (_name, answer) => {
+      await exportKlines(options);
+      const old = await fs.readFile(options.outputPath, 'utf8');
+      http.get.mockReset();
+      http.get.mockImplementation(async (_url, config) =>
+        answer(config!.params.startTime),
+      );
+      await expect(
+        exportKlines({ ...options, overwrite: true }),
+      ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+      expect(await fs.readFile(options.outputPath, 'utf8')).toBe(old);
+    },
+  );
+  it.each([
+    ['at once', []],
+    ['after a page', [{ data: [row(start)] }]],
+  ])(
+    'keeps resumable progress when a replacement fails %s',
+    async (_name, pages) => {
+      const saved = await interrupt();
+      http.get.mockReset();
+      for (const page of pages) http.get.mockResolvedValueOnce(page);
+      http.get.mockRejectedValue(new Error('offline'));
+      await expect(
+        exportKlines({ ...options, overwrite: true }),
+      ).rejects.toThrow('offline');
+      expect(await progress()).toEqual(saved);
+      expect(await names()).toEqual([
+        'data.json.checkpoint.json',
+        'data.json.part',
+      ]);
+      http.get.mockReset();
+      respond();
+      expect((await exportKlines({ ...options, resume: true })).count).toBe(3);
+      expect(http.get).toHaveBeenCalledTimes(2);
+      expect(await names()).toEqual(['data.json']);
+    },
+  );
+  it('replaces resumable progress once the replacement is complete', async () => {
+    await interrupt();
+    http.get.mockReset();
+    respond();
+    expect((await exportKlines({ ...options, overwrite: true })).count).toBe(3);
+    expect(http.get.mock.calls[0][1]?.params.startTime).toBe(start);
+    expect(await names()).toEqual(['data.json']);
+  });
+  it('leaves an unrelated file with the name of a former temporary file', async () => {
+    await fs.mkdir(join(dir, 'nested'));
+    const path = `${options.outputPath}.checkpoint.json.tmp`;
+    await fs.writeFile(path, 'unrelated');
+    await exportKlines(options);
+    expect(await fs.readFile(path, 'utf8')).toBe('unrelated');
+    expect(await names()).toEqual([
+      'data.json',
+      'data.json.checkpoint.json.tmp',
+    ]);
+  });
+  it.each(['part', 'checkpoint.json'])(
+    'refuses to overwrite an unrelated .%s file',
+    async (suffix) => {
+      await fs.mkdir(join(dir, 'nested'));
+      const path = `${options.outputPath}.${suffix}`;
+      await fs.writeFile(path, '{"mine": true}');
+      await expect(
+        exportKlines({ ...options, overwrite: true }),
+      ).rejects.toMatchObject({ code: 'DESTINATION_EXISTS' });
+      expect(await fs.readFile(path, 'utf8')).toBe('{"mine": true}');
+      expect(http.get).not.toHaveBeenCalled();
+    },
+  );
+  it('selects the same candles when it resumes after the exchange clock moved on', async () => {
+    const at = (time: number, t: number) => ({
+      data: [row(t)],
+      headers: { date: new Date(time).toUTCString() },
+    });
+    const late = {
+      ...options,
+      endDate: new Date(start + 120000),
+      referenceTime: start + 600000,
+    };
+    http.get
+      .mockResolvedValueOnce(at(start + 90000, start))
+      .mockRejectedValueOnce(new Error('offline'));
+    await expect(exportKlines(late)).rejects.toThrow('offline');
+    http.get.mockResolvedValueOnce(at(start + 180000, start + 60000));
+    expect((await exportKlines({ ...late, resume: true })).count).toBe(1);
+  });
+  it('resumes a checkpoint written by version 2.2.1', async () => {
+    await fs.mkdir(join(dir, 'nested'));
+    await fs.writeFile(`${options.outputPath}.part`, PART_221);
+    await fs.writeFile(`${options.outputPath}.checkpoint.json`, CHECKPOINT_221);
+    const result = await exportKlines({ ...options, resume: true });
+    expect(result).toMatchObject({ count: 3, resumed: true, requests: 3 });
+    expect(http.get.mock.calls[0][1]?.params.startTime).toBe(start + 60000);
+    expect(
+      JSON.parse(await fs.readFile(options.outputPath, 'utf8')).map(
+        (c: { openTime: number }) => c.openTime,
+      ),
+    ).toEqual([start, start + 60000, start + 120000]);
   });
   it('rejects mismatched or corrupted checkpoints', async () => {
     http.get

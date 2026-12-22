@@ -117,16 +117,29 @@ checkpoint from an interrupted export. A new export that fails before its first
 page is saved (an invalid symbol, for instance) removes its `.part` and
 checkpoint, so the same command can simply be rerun.
 
-After an interruption, repeat the original command with `--resume`. Keep the
-checkpoint and partial file together. A resumed operation retains the original
-reference instant and validates the stored prefix before discarding an
-uncommitted trailing write. An incompatible or corrupted checkpoint fails
+Each page is checked against its request before anything is written: HTTP status
+200, candles inside the requested range, in order, never repeated and of the
+requested interval. Anything else fails with `INVALID_RESPONSE`, and a page that
+a cache kept for too long with `STALE_RESPONSE`. Periods that Binance has no
+candles for are accepted: they exist in the real history, so a page that lacks
+candles in the middle cannot be told from an outage of the exchange.
+
+After an interruption, repeat the original command with `--resume`.
+
+Keep the checkpoint and partial file together. A resumed operation retains the
+original reference instant and exchange clock, and validates the stored prefix
+before discarding an uncommitted trailing write. An incompatible or corrupted checkpoint fails
 explicitly. Older exports without checkpoints cannot be resumed.
 
 The checkpoint is automatically deleted after the final file is published
 successfully. Only the CSV or JSON export remains. Checkpoints are kept on
 failure or interruption so `--resume` can continue the export. To replace an
-already completed export, use `--overwrite`. A `.lock` prevents simultaneous
+already completed export, use `--overwrite`. When it finds an interrupted
+export, its checkpoint and partial file also stay until the replacement is
+complete: if the replacement fails, `--resume` continues the earlier export. The
+replacement is then written to `<output>.<random>.part`, which only a killed
+process leaves behind. Files with these names that do not come from a checkpoint
+of this tool are never overwritten. A `.lock` prevents simultaneous
 writers to the same export. `--resume` recovers a stale lock when its recorded
 local process no longer exists; the `--json` report marks such an export
 `resumable: true`. Locks from another host or with unreadable metadata require
