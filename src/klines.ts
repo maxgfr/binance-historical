@@ -154,6 +154,11 @@ export async function* iteratePages(
       limit: config.limit,
     });
     requests++;
+    // A local clock running ahead must not pass a forming candle off as closed.
+    const closedBefore = Math.min(
+      config.referenceTime,
+      context.serverTime ?? Infinity,
+    );
     const rows = validateRows(raw, config.kind);
     if (rows.length > config.limit)
       throw new DownloadError(
@@ -166,7 +171,7 @@ export async function* iteratePages(
       if (row[0] < cursor || row[0] >= nextCursor || row[0] <= lastOpen)
         continue;
       lastOpen = row[0];
-      if (!config.includeOpen && row[6] >= config.referenceTime) continue;
+      if (!config.includeOpen && row[6] >= closedBefore) continue;
       data.push(mapRow(row, config.market, config.kind));
     }
     // Before a listing or after a delisting, one probe replaces every empty page.

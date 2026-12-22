@@ -76,6 +76,29 @@ describe('request resilience', () => {
     ).rejects.toMatchObject({ binanceCode: -1121, retryable: false });
     expect(http.get).toHaveBeenCalledTimes(2);
   });
+  it.each([
+    ['a futures backend timeout', { response: { status: 408 } }],
+    ['a refused connection', { code: 'ECONNREFUSED' }],
+    ['a lost network', { code: 'ENETUNREACH' }],
+    ['a broken pipe', { code: 'EPIPE' }],
+  ])('retries %s', async (_name, failure) => {
+    http.get.mockRejectedValueOnce(failure).mockResolvedValueOnce({ data: [] });
+    const promise = new RequestContext().get('https://example.com', {}, {});
+    await Promise.all([
+      jest.advanceTimersByTimeAsync(1000),
+      expect(promise).resolves.toEqual([]),
+    ]);
+  });
+  it('does not retry other client errors', async () => {
+    http.get.mockRejectedValue({
+      code: 'ERR_BAD_REQUEST',
+      response: { status: 404 },
+    });
+    await expect(
+      new RequestContext().get('https://example.com', {}, {}),
+    ).rejects.toMatchObject({ retryable: false, status: 404 });
+    expect(http.get).toHaveBeenCalledTimes(1);
+  });
   it('cancels during backoff', async () => {
     http.get.mockRejectedValue({ code: 'ETIMEDOUT' });
     const controller = new AbortController();

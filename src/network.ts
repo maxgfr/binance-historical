@@ -22,11 +22,28 @@ async function wait(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** Failures below HTTP: the same request can succeed once the connection is back. */
+const TRANSIENT_CODES = [
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ECONNABORTED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'ENETDOWN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'ERR_NETWORK',
+];
+
 /** Shared by the workers of one batch, including all cooldowns. */
 export class RequestContext {
   private nextAt = 0;
   private cooldown = 0;
   private banned?: DownloadError;
+  /** Exchange clock at the first response, in whole seconds; undefined without a Date header. */
+  serverTime?: number;
 
   async get(
     url: string,
@@ -59,6 +76,8 @@ export class RequestContext {
           signal,
           timeout: options.timeoutMs ?? 30000,
         });
+        const date = Date.parse(String(response.headers?.['date']));
+        if (Number.isFinite(date)) this.serverTime ??= date;
         const used = Number(response.headers?.['x-mbx-used-weight-1m']);
         if (options.weightLimit && used >= options.weightLimit * 0.9) {
           // Pause every worker until the weight window resets, before a 429.
@@ -80,15 +99,12 @@ export class RequestContext {
         const status = e.response?.status;
         const retryable =
           status === 429 ||
+          // Futures answer 408 when their backend times out.
+          status === 408 ||
           (status !== undefined && status >= 500) ||
-          [
-            'ECONNRESET',
-            'ECONNABORTED',
-            'ETIMEDOUT',
-            'EAI_AGAIN',
-            'ENOTFOUND',
-            'ERR_NETWORK',
-          ].includes(e.code ?? '');
+          // The connection dropped in the middle of a successful response.
+          (status === 200 && e.code === 'ERR_BAD_RESPONSE') ||
+          TRANSIENT_CODES.includes(e.code ?? '');
         const message =
           e.response?.data?.msg || e.message || 'Binance request failed';
         const failure = new DownloadError(

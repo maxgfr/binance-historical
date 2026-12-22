@@ -96,6 +96,15 @@ describe('historical client', () => {
       }),
     ).toHaveLength(2);
   });
+  it('drops a candle still forming on the exchange when the local clock is ahead', async () => {
+    http.get.mockResolvedValue({
+      data: [row(start), row(start + 60000)],
+      headers: { date: new Date(start + 90000).toUTCString() },
+    });
+    const ahead = { ...options, referenceTime: start + 600000 };
+    expect((await getKlines(ahead)).map((c) => c.openTime)).toEqual([start]);
+    expect(await getKlines({ ...ahead, includeOpen: true })).toHaveLength(2);
+  });
   it.each(['spot', 'usd-m', 'coin-m'] as Market[])(
     'selects the %s endpoint and volume schema',
     async (market) => {

@@ -38,6 +38,7 @@ UTC; timestamps require `Z` or an explicit offset, such as
 `2024-01-01T01:00:00+01:00`. Invalid calendar dates are rejected.
 
 Only candles closed at the launch instant are included by default.
+If the local clock runs ahead of the exchange, the exchange clock decides.
 `--include-open` also includes the candle still forming at that instant.
 No candles are synthesized for periods without data.
 
@@ -132,8 +133,9 @@ local process no longer exists; the `--json` report marks such an export
 checking the owner before manual removal. On filesystems without hard links,
 such as exFAT, FAT32 or SMB shares, the final file is published by rename.
 
-Requests time out after 30 seconds. Temporary network errors, HTTP 429 and 5xx
-receive at most three retries, with exponential waits and `Retry-After` support.
+Requests time out after 30 seconds. Temporary network errors, including a
+connection dropped halfway through a page, and HTTP 408, 429 and 5xx receive at
+most three retries, with exponential waits and `Retry-After` support.
 `--timeout`, `--max-retries` and `--request-delay` change these limits.
 Bans and permanent API errors stop the affected work. Other symbols finish;
 the overall command fails if any symbol fails. Ctrl+C closes files and returns 130. The request scheduler and rate-limit cooldown are shared by batch workers.
