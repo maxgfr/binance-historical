@@ -83,6 +83,8 @@ open-candle policy. The checkpoint preserves the original reference instant; it 
 The downloader retries temporary network errors itself. On a persistent error,
 use the error code and message to decide whether to resume, correct a symbol,
 or report an unavailable market. Stop on bans and checkpoint corruption.
+`INVALID_SYMBOL` (exit code 1) means the market does not list that symbol:
+correct the symbol or the market, a retry gives the same answer.
 `RESTRICTED_LOCATION` means Binance refuses the caller's location: report it,
 and use `--base-url` only with an endpoint the user names.
 `INVALID_RESPONSE` and `STALE_RESPONSE` mean the page did not match the

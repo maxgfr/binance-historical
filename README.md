@@ -231,8 +231,10 @@ binance-historical download --pair BTCUSDT --interval 1h \
 
 Errors contain `code`, `message`, `retryable` and, when available, `httpStatus`
 and `binanceCode`. Argument errors appear at the top level; symbol failures
-appear in their result with `resumable`. Exit codes: **0** success, **1** runtime
-failure, **2** invalid arguments, **130** interruption. `describe --json` lists
+appear in their result with `resumable`. A symbol that the market does not list
+fails with `INVALID_SYMBOL`, without a retry; `NETWORK_ERROR` covers failed
+connections and the other HTTP errors. Exit codes: **0** success, **1** runtime
+failure (`INVALID_SYMBOL` included), **2** invalid arguments, **130** interruption. `describe --json` lists
 market-specific field order and the report contract.
 
 ## Library

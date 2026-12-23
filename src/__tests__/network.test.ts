@@ -89,6 +89,45 @@ describe('request resilience', () => {
       expect(promise).resolves.toEqual([]),
     ]);
   });
+  it.each([
+    ['symbol', { symbol: 'NOPEUSDT' }, 'NOPEUSDT', 400],
+    ['index pair', { pair: 'NOPEUSD' }, 'NOPEUSD', 400],
+    ['symbol behind a retryable status', { symbol: 'NOPE' }, 'NOPE', 500],
+  ])(
+    'names an invalid %s and does not retry it',
+    async (_name, params, name, status) => {
+      http.get.mockRejectedValue({
+        code: 'ERR_BAD_REQUEST',
+        response: { status, data: { code: -1121, msg: 'Invalid symbol.' } },
+      });
+      await expect(
+        new RequestContext().get('https://example.com', params, {}),
+      ).rejects.toMatchObject({
+        code: 'INVALID_SYMBOL',
+        message: `Invalid symbol: Binance does not list ${name} on this market`,
+        retryable: false,
+        status,
+        binanceCode: -1121,
+      });
+      expect(http.get).toHaveBeenCalledTimes(1);
+    },
+  );
+  it('keeps the code and message of the other rejected requests', async () => {
+    http.get.mockRejectedValue({
+      code: 'ERR_BAD_REQUEST',
+      response: {
+        status: 400,
+        data: { code: -1100, msg: 'Illegal characters found in parameter' },
+      },
+    });
+    await expect(
+      new RequestContext().get('https://example.com', { symbol: 'BTC' }, {}),
+    ).rejects.toMatchObject({
+      code: 'NETWORK_ERROR',
+      message: 'Illegal characters found in parameter',
+      binanceCode: -1100,
+    });
+  });
   it('does not retry other client errors', async () => {
     http.get.mockRejectedValue({
       code: 'ERR_BAD_REQUEST',

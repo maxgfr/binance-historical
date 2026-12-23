@@ -176,6 +176,8 @@ describe('actual CLI', () => {
     await invoke('download', ...args(), '--json');
     const report = JSON.parse(stdout);
     expect(report.status).toBe('error');
+    expect(report.results[0].error.code).toBe('INVALID_SYMBOL');
+    expect(report.results[0].error.message).toContain(report.results[0].pair);
     expect(report.results[0].error.binanceCode).toBe(-1121);
     expect(report.results[0].resumable).toBe(false);
     expect(await fs.readdir(dir)).toEqual([]);

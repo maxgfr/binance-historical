@@ -37,6 +37,9 @@ const TRANSIENT_CODES = [
   'ERR_NETWORK',
 ];
 
+/** BAD_SYMBOL in the exchange's error body: the market does not list the requested symbol. */
+const INVALID_SYMBOL = -1121;
+
 /** Shared by the workers of one batch, including all cooldowns. */
 export class RequestContext {
   private nextAt = 0;
@@ -115,6 +118,16 @@ export class RequestContext {
           };
         };
         const status = e.response?.status;
+        const binanceCode = e.response?.data?.code;
+        // The same request fails until the symbol changes, whatever the HTTP status.
+        if (binanceCode === INVALID_SYMBOL)
+          throw new DownloadError(
+            `Invalid symbol: Binance does not list ${params.symbol ?? params.pair} on this market`,
+            'INVALID_SYMBOL',
+            false,
+            status,
+            binanceCode,
+          );
         const retryable =
           status === 429 ||
           // Futures answer 408 when their backend times out.
@@ -138,7 +151,7 @@ export class RequestContext {
                 : 'NETWORK_ERROR',
           retryable,
           status,
-          e.response?.data?.code,
+          binanceCode,
         );
         if (status === 418) {
           this.banned = failure;
