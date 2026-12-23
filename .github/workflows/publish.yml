@@ -160,14 +160,27 @@ jobs:
           cat checksums.txt
 
       - name: Upload binaries to release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.release.outputs.new_release_version }}
-          files: |
-            dist/binance-historical-linux-x64/binance-historical-linux-x64
-            dist/binance-historical-macos-x64/binance-historical-macos-x64
-            dist/binance-historical-macos-arm64/binance-historical-macos-arm64
-            dist/binance-historical-win-x64.exe/binance-historical-win-x64.exe
-            dist/checksums.txt
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.release.outputs.new_release_version }}
+        run: gh release upload "$TAG" dist/*/binance-historical-* dist/checksums.txt --clobber
+
+      # semantic-release left the release as a draft: "latest" is the previous version until this
+      # step. After a failed or cancelled build, "Re-run failed jobs" on this run finishes the
+      # release ("Re-run all jobs" does not: its tag exists, so semantic-release finds nothing to
+      # do). A version older than the current latest is published without taking its place.
+      - name: Publish the release once every file is there
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.release.outputs.new_release_version }}
+        run: |
+          uploaded=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.state == "uploaded") | .name')
+          for file in binance-historical-{linux-x64,macos-x64,macos-arm64,win-x64.exe} checksums.txt; do
+            grep -qxF -- "$file" <<< "$uploaded" || { echo "::error::$TAG is not complete: $file is missing"; exit 1; }
+          done
+          current=$(gh release view --json tagName --jq .tagName)
+          latest=false
+          [ "$(printf '%s\n' "$current" "$TAG" | sort -V | tail -n 1)" != "$TAG" ] || latest=true
+          gh release edit "$TAG" --draft=false --latest="$latest"
