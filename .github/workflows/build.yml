@@ -2,6 +2,9 @@ name: Build code
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   build-code:
     runs-on: ubuntu-latest

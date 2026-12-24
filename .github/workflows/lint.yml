@@ -2,6 +2,9 @@ name: Lint code
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   lint-code:
     runs-on: ubuntu-latest
