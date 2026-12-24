@@ -181,10 +181,12 @@ async function hashPrefix(
 
 /** One page is made durable before its cursor is committed. Final files are never partial. */
 export async function exportKlines(
-  options: ExportOptions,
+  callerOptions: ExportOptions,
   context = new RequestContext(),
 ): Promise<ExportResult> {
-  const config = validateDownload(options);
+  const config = validateDownload(callerOptions);
+  // The caller may change its object while this runs: what was validated is what is downloaded.
+  const options = { ...callerOptions, endDate: new Date(config.end) };
   checkAbort(options.signal);
   const format = options.format ?? 'json';
   if (!['json', 'csv', 'jsonl'].includes(format))

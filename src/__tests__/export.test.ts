@@ -263,6 +263,30 @@ describe('durable exports', () => {
       exportKlines({ ...options, resume: true }),
     ).rejects.toMatchObject({ code: 'INVALID_CHECKPOINT' });
   });
+  it('downloads what was asked even when the caller reuses its options object', async () => {
+    // As a loop does that changes one object and starts every export at once.
+    const symbols = ['BTCUSDT', 'ETHUSDT'];
+    const end = new Date(start + 180000);
+    const shared = { ...options, endDate: end };
+    const jobs = symbols.map((pair) => {
+      shared.pair = pair;
+      shared.outputPath = join(dir, `${pair}.json`);
+      return exportKlines(shared);
+    });
+    end.setTime(start + 60000);
+    const results = await Promise.all(jobs);
+    expect(results.map(({ pair, count }) => [pair, count])).toEqual([
+      ['BTCUSDT', 3],
+      ['ETHUSDT', 3],
+    ]);
+    const asked = http.get.mock.calls.map(
+      ([, config]) => config?.params.symbol,
+    );
+    expect(asked.sort()).toEqual([
+      ...Array(3).fill('BTCUSDT'),
+      ...Array(3).fill('ETHUSDT'),
+    ]);
+  });
   it('writes valid empty outputs', async () => {
     http.get.mockResolvedValue({ data: [] });
     expect((await exportKlines(options)).count).toBe(0);
