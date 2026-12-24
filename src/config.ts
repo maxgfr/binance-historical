@@ -93,7 +93,8 @@ export function invalid(message: string): never {
 }
 
 export function normalizePair(pair: string): string {
-  if (typeof pair !== 'string' || !/^[A-Za-z0-9_]{1,64}$/.test(pair.trim()))
+  // Letters of any script: Binance lists 币安人生USDT.
+  if (typeof pair !== 'string' || !/^[\p{L}\p{N}_]{1,64}$/u.test(pair.trim()))
     invalid('Pair must contain only letters, digits or underscores');
   return pair.trim().toUpperCase();
 }

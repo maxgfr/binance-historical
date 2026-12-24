@@ -17,16 +17,20 @@ const truncate = (response: ServerResponse) => {
   setTimeout(() => response.destroy(), 20);
 };
 
-describe('incomplete responses', () => {
+describe('responses over a real socket', () => {
   let server: Server;
   let requests = 0;
   let truncated = 0;
   let status = 200;
+  let requested: string | null = null;
   beforeEach(async () => {
     requests = 0;
     truncated = 0;
     status = 200;
-    server = createServer((_request, response) => {
+    server = createServer((request, response) => {
+      requested = new URL(request.url!, 'http://localhost').searchParams.get(
+        'symbol',
+      );
       if (requests++ < truncated) return truncate(response);
       response.writeHead(status, { 'content-type': 'application/json' });
       response.end(body);
@@ -34,9 +38,9 @@ describe('incomplete responses', () => {
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   });
   afterEach(() => new Promise((done) => server.close(done)));
-  const load = (maxRetries: number) =>
+  const load = (maxRetries: number, pair = 'BTCUSDT') =>
     getKlines({
-      pair: 'BTCUSDT',
+      pair,
       interval: '1m',
       startDate: new Date(start),
       endDate: new Date(start + 60000),
@@ -47,6 +51,10 @@ describe('incomplete responses', () => {
     truncated = 1;
     expect(await load(1)).toHaveLength(1);
     expect(requests).toBe(2);
+  });
+  it('asks for a symbol written in another script', async () => {
+    expect(await load(0, '币安人生usdt')).toHaveLength(1);
+    expect(requested).toBe('币安人生USDT');
   });
   it('fails instead of returning a partial page once retries are exhausted', async () => {
     truncated = 9;
