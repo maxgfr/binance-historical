@@ -30,6 +30,7 @@ CLI tool and library to download historical klines (candlestick data) from the B
   - `config.ts` - `DownloadError`, market and kind tables (`MARKETS`, `KINDS`), argument validation, date parsing, window math
   - `network.ts` - `RequestContext`: shared request spacing, weight-based cooldown, retries, 429/418/451 handling
   - `klines.ts` - pagination (`iteratePages`), row validation and mapping, empty-range probe, public `getKlines`/`iterateKlines`/`getKline`
+  - `format.ts` - file names and contents (CSV, JSON, JSON Lines), shared with the web app
   - `export.ts` - durable file export: `.part` file, checksummed checkpoint, resume, publication
   - `lock.ts` - per-export lock file and stale-lock detection
   - `contracts.ts` - JSON schemas for the `--json` report and candle output
@@ -39,6 +40,7 @@ CLI tool and library to download historical klines (candlestick data) from the B
   - `__tests__/` - Jest tests (axios is mocked, except in `transport.test.ts`, which talks to a local server)
 - `scripts/` - process, package, skill and benchmark scripts
 - `skills/binance-historical/` - agent skill shipped in the npm package
+- `web/` - web app published at https://binance-historical.maxgfr.fr, see `web/README.md`
 - `build/` - compiled output
 - `dist/` - binary output
 - `.github/workflows/` - CI/CD (build, test, lint, publish)
@@ -48,4 +50,6 @@ CLI tool and library to download historical klines (candlestick data) from the B
 - Single quotes, trailing commas (Prettier)
 - Tests use `describe`/`it` blocks with `it.each` for parametrized tests
 - Conventional commits (semantic-release parses them)
+- `config.ts`, `format.ts`, `klines.ts`, `network.ts` and `types.ts` also run in the browser: no Node.js import there
+- Commits that only touch the web app use the `web` scope (`feat(web): ...`), which never releases the npm package
 - Checkpoint fingerprints must stay stable: new export options enter the fingerprint only when they differ from their default, so checkpoints from earlier releases remain resumable

@@ -5,7 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runCommand } from '../cli';
-import { formatProgress, outputName } from '../cli-download';
+import { formatProgress } from '../cli-download';
+import { outputName } from '../format';
 
 jest.mock('axios');
 jest.mock('prompts');

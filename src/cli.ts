@@ -2,7 +2,7 @@ import { Command, CommanderError } from 'commander';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MARKETS } from './config';
-import { fieldsFor } from './export';
+import { fieldsFor } from './format';
 import { candleSchema, reportSchema } from './contracts';
 import { checkValues, downloadOptions } from './cli-input';
 import type { CliOptions } from './cli-input';

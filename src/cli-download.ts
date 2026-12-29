@@ -7,6 +7,7 @@ import {
   validateDownload,
 } from './config';
 import { exportKlines } from './export';
+import { outputName } from './format';
 import { isStaleLock } from './lock';
 import { RequestContext } from './network';
 import { completeOptions } from './cli-input';
@@ -61,21 +62,6 @@ export function errorReport(error: unknown): ErrorReport {
     message: e?.message || String(error),
     retryable: false,
   };
-}
-export function outputName(
-  market: Market,
-  pair: string,
-  interval: string,
-  start: Date,
-  end: Date,
-  format: OutputFormat,
-  kind: KlineKind = 'trade',
-): string {
-  const stamp = (date: Date) => date.toISOString().replace(/:/g, '-');
-  // 1m and 1M would share a file on case-insensitive filesystems.
-  const name = interval === '1M' ? '1mo' : interval;
-  const prefix = kind === 'trade' ? market : `${market}-${kind}`;
-  return `${prefix}_${pair}_${name}_${stamp(start)}_${stamp(end)}.${format}`;
 }
 export interface ProgressState {
   start: number;
