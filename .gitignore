@@ -37,3 +37,10 @@ dist/
 .agents/skills/
 .claude/skills/
 skills-lock.json
+
+# Browser test output
+test-results/
+playwright-report/
+
+# Design review artefacts
+.impeccable/

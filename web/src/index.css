@@ -1,0 +1,179 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist/wght.css';
+
+/* Colours are light-dark() pairs: `color-scheme` alone decides, from the system or the toggle. */
+:root {
+  color-scheme: light dark;
+  --canvas: light-dark(#f5f6f7, #0d0f11);
+  --surface: light-dark(#ffffff, #131517);
+  --raised: light-dark(#eceef0, #1f2327);
+  --line: light-dark(#dfe2e6, #282c31);
+  --control: light-dark(#8a929a, #69717a);
+  --ink: light-dark(#14171a, #eceef0);
+  --ink-2: light-dark(#4b525a, #a9b1b9);
+  --ink-3: light-dark(#626a72, #8b939c);
+  --accent: light-dark(#3b5bdb, #6483f0);
+  --on-accent: light-dark(#ffffff, #0d0f11);
+  --accent-wash: light-dark(#3b5bdb1a, #6483f026);
+  --up: light-dark(#0b8f83, #1fa698);
+  --down: light-dark(#d4572a, #e0693a);
+  --up-ink: light-dark(#08756b, #35bbad);
+  --down-ink: light-dark(#b0431c, #ee8256);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-wash: var(--accent-wash);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-up-ink: var(--up-ink);
+  --color-down-ink: var(--down-ink);
+}
+
+@layer base {
+  html {
+    background: var(--canvas);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    scrollbar-color: var(--control) transparent;
+    accent-color: var(--accent);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .field {
+    height: 2.25rem;
+    width: 100%;
+    border: 1px solid var(--control);
+    border-radius: 0.5rem;
+    background: var(--surface);
+    padding-inline: 0.625rem;
+    color: var(--ink);
+    transition: border-color 150ms;
+  }
+  .field:hover {
+    border-color: var(--ink-2);
+  }
+  .field::placeholder {
+    color: var(--ink-3);
+  }
+  .field[aria-invalid='true'] {
+    border-color: var(--down-ink);
+  }
+  .button {
+    display: inline-flex;
+    height: 2.25rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.5rem;
+    padding-inline: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background-color 150ms,
+      color 150ms,
+      filter 150ms;
+  }
+  .button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .button-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .button-primary:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
+  .button-primary:active:not(:disabled) {
+    filter: brightness(0.95);
+  }
+  .button-quiet {
+    color: var(--ink-2);
+  }
+  .button-quiet:hover:not(:disabled) {
+    background: var(--raised);
+    color: var(--ink);
+  }
+  .button-outline {
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .button-outline:hover:not(:disabled) {
+    background: var(--raised);
+  }
+  .job-progress {
+    display: block;
+    height: 0.25rem;
+    width: 100%;
+    appearance: none;
+    overflow: hidden;
+    border: 0;
+    border-radius: 999px;
+    background: var(--raised);
+  }
+  .job-progress::-webkit-progress-bar {
+    background: var(--raised);
+  }
+  .job-progress::-webkit-progress-value {
+    background: var(--accent);
+    transition: width 200ms;
+  }
+  .job-progress::-moz-progress-bar {
+    background: var(--accent);
+  }
+  .skeleton {
+    border-radius: 0.25rem;
+    background: var(--raised);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

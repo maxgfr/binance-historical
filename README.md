@@ -4,6 +4,9 @@ Download historical Binance candles as JSON, CSV or JSON Lines, from a CLI or Ty
 Supports Spot, USDⓈ-M futures and COIN-M futures, multiple symbols, bounded-memory
 exports and recovery after interruption. Public market data requires no API key.
 
+Prefer a browser? The [web app](https://binance-historical.maxgfr.fr) explores the same
+candles on a chart and downloads the same files, with nothing to install.
+
 Use the [agent skill](#agent-skill) from any skills-compatible agent to request
 downloads in natural language.
 

@@ -3,69 +3,12 @@ import type { FileHandle } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { DownloadError, validateDownload } from './config';
+import { fileFooter, fileHeader, pageText } from './format';
 import { iteratePages } from './klines';
-import type { Candle } from './klines';
 import { acquireExportLock } from './lock';
 import { checkAbort, RequestContext } from './network';
 import type { DownloadOptions, KlineKind, Market, OutputFormat } from './types';
 
-export const SPOT_FIELDS = [
-  'openTime',
-  'open',
-  'high',
-  'low',
-  'close',
-  'volume',
-  'closeTime',
-  'quoteAssetVolume',
-  'trades',
-  'takerBaseAssetVolume',
-  'takerQuoteAssetVolume',
-  'ignored',
-];
-export const COIN_FIELDS = [
-  'openTime',
-  'open',
-  'high',
-  'low',
-  'close',
-  'volume',
-  'closeTime',
-  'baseAssetVolume',
-  'trades',
-  'takerVolume',
-  'takerBaseAssetVolume',
-  'ignored',
-];
-export const PRICE_FIELDS = [
-  'openTime',
-  'open',
-  'high',
-  'low',
-  'close',
-  'closeTime',
-];
-export const fieldsFor = (
-  market: Market,
-  kind: KlineKind = 'trade',
-): string[] =>
-  kind !== 'trade'
-    ? PRICE_FIELDS
-    : market === 'coin-m'
-      ? COIN_FIELDS
-      : SPOT_FIELDS;
-export function csvRow(
-  candle: Candle,
-  market: Market,
-  kind: KlineKind = 'trade',
-): string {
-  return fieldsFor(market, kind)
-    .map((key) => {
-      const value = String(candle[key as keyof Candle]);
-      return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-    })
-    .join(',');
-}
 const LINK_UNSUPPORTED = ['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV'];
 interface Checkpoint {
   version: 1;
@@ -370,12 +313,7 @@ export async function exportKlines(
     if (!file) {
       file = await fs.open(partPath, 'wx');
       createdPart = true;
-      const header =
-        format === 'json'
-          ? '['
-          : format === 'csv'
-            ? `${fieldsFor(config.market, config.kind).join(',')}\n`
-            : '';
+      const header = fileHeader(format, config.market, config.kind);
       await writeAll(file, header);
       await file.sync();
       checkpoint.offset = Buffer.byteLength(header);
@@ -411,15 +349,13 @@ export async function exportKlines(
           checkpoint.exchangeTime,
         )) {
           checkAbort(options.signal);
-          let text = '';
-          if (format === 'csv')
-            text = page.data
-              .map((c) => `${csvRow(c, config.market, config.kind)}\n`)
-              .join('');
-          else if (format === 'jsonl')
-            text = page.data.map((c) => `${JSON.stringify(c)}\n`).join('');
-          else if (page.data.length)
-            text = `${checkpoint.count ? ',' : ''}${page.data.map((c) => JSON.stringify(c)).join(',')}`;
+          const text = pageText(
+            page.data,
+            format,
+            config.market,
+            config.kind,
+            checkpoint.count > 0,
+          );
           await writeAll(file, text);
           await file.sync();
           hash.update(text);
@@ -437,7 +373,7 @@ export async function exportKlines(
         }
       }
       checkAbort(options.signal);
-      const footer = format === 'json' ? ']\n' : '';
+      const footer = fileFooter(format);
       await writeAll(file, footer);
       await file.sync();
       hash.update(footer);

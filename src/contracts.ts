@@ -1,4 +1,4 @@
-import { fieldsFor } from './export';
+import { fieldsFor } from './format';
 import type { KlineKind, Market } from './types';
 
 const integer = { type: 'integer', minimum: 0 };
