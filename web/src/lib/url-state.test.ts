@@ -9,6 +9,7 @@ const defaults: ViewState = {
   interval: '1d',
   view: 'chart',
   averages: false,
+  logarithmic: false,
   start: Date.UTC(2024, 0, 1),
   end: Date.UTC(2024, 1, 1),
 };
@@ -22,6 +23,8 @@ describe('shared links', () => {
       interval: '4h',
       view: 'table',
       averages: true,
+      logarithmic: true,
+      versus: ['ETHUSD', 'SOLUSD'],
       start: Date.UTC(2023, 4, 1),
       end: Date.UTC(2023, 5, 1),
     };
@@ -39,6 +42,14 @@ describe('shared links', () => {
     ['impossible dates', '?from=2024-02-31'],
   ])('ignore %s', (_, search) => {
     expect(readState(search, defaults)).toEqual(defaults);
+  });
+  it('drop unusable and repeated symbols from a comparison', () => {
+    const { versus } = readState(
+      '?vs=ethusdt,,%3Cb%3E,ETHUSDT,A,B,C,D',
+      defaults,
+    );
+    expect(versus).toEqual(['ETHUSDT', 'A', 'B', 'C']);
+    expect(readState('?vs=', defaults).versus).toEqual([]);
   });
   it('pick a symbol that exists on the market of the link', () => {
     expect(readState('?market=coin-m', defaults).pair).toBe('BTCUSD_PERP');

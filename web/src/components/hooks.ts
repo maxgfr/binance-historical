@@ -124,6 +124,35 @@ export function useAvailability(
   );
 }
 
+/** Runs `load` whenever `key` changes, and keeps only the answer to the last key. */
+export function useLoad<T>(key: string, load: () => Promise<T>): Loadable<T> {
+  const [state, setState] = useState<{
+    key: string;
+    data?: T;
+    error?: string;
+  }>({ key });
+  const [attempt, setAttempt] = useState(0);
+  const latest = useRef(load);
+  latest.current = load;
+  useEffect(() => {
+    let current = true;
+    latest.current().then(
+      (data) => current && setState({ key, data }),
+      (error) => current && setState({ key, error: describeError(error) }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [key, attempt]);
+  const retry = () => {
+    setState({ key });
+    setAttempt((n) => n + 1);
+  };
+  return state.key === key
+    ? { data: state.data, error: state.error, retry }
+    : { retry };
+}
+
 export interface CandlesState {
   /** Series the candles belong to: the previous one while a new one loads. */
   series: Series;

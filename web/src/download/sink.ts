@@ -13,7 +13,7 @@ const MIME: Record<OutputFormat, string> = {
   jsonl: 'application/x-ndjson',
 };
 
-function saveBlob(blob: Blob, name: string): void {
+export function saveBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

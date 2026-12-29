@@ -153,4 +153,30 @@ export function mergeCandles(current: Candle[], next: Candle[]): Candle[] {
   return [...current.slice(0, keep), ...next];
 }
 
+const HISTORY_TTL_MS = 10 * 60000;
+const histories = new Map<string, { at: number; candles: Promise<Candle[]> }>();
+/** Candles of a symbol since `start`, shared by the views that read long periods. */
+export function loadHistory(
+  series: Series,
+  start = MARKET_START[series.market],
+): Promise<Candle[]> {
+  const key = [
+    series.market,
+    series.kind,
+    series.pair,
+    series.interval,
+    start,
+  ].join();
+  const known = histories.get(key);
+  if (known && Date.now() - known.at < HISTORY_TTL_MS) return known.candles;
+  const candles = clientFor(series.market)
+    .now()
+    .then((now) =>
+      collect({ ...series, start, end: now + 1, includeOpen: true }),
+    );
+  candles.catch(() => histories.delete(key));
+  histories.set(key, { at: Date.now(), candles });
+  return candles;
+}
+
 export const intervalsFor = (market: Market) => MARKETS[market].intervals;

@@ -21,6 +21,7 @@ Run these in `web/`, after `pnpm install` here and at the root of the repository
 
 - `src/data/` - Binance access: one `MarketClient` per market, symbols, candle windows
 - `src/download/` - estimate, CLI command, export queue, file writing
+- `src/lib/insights.ts` - returns, drawdown, distribution and weekly activity, computed in the page
 - `src/components/` - interface; `src/index.css` holds every colour, as light and dark pairs
 - `e2e/` - Playwright tests
 

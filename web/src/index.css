@@ -19,6 +19,11 @@
   --down: light-dark(#d4572a, #e0693a);
   --up-ink: light-dark(#08756b, #35bbad);
   --down-ink: light-dark(#b0431c, #ee8256);
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#f47230, #e76624);
+  --series-3: light-dark(#00b894, #00a888);
+  --series-4: light-dark(#f2a600, #d28e05);
+  --series-5: light-dark(#ee7fac, #e24d8b);
 }
 :root[data-theme='light'] {
   color-scheme: light;

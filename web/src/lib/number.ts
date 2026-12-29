@@ -27,10 +27,11 @@ export function formatPrice(value: number, precision: number): string {
     maximumFractionDigits: precision,
   });
 }
-export function formatChange(ratio: number): string {
-  const percent = ratio * 100;
+/** Signed percentage; what rounds to zero carries no sign. */
+export function formatChange(ratio: number, digits = 2): string {
+  const percent = Number((ratio * 100).toFixed(digits));
   const sign = percent > 0 ? '+' : percent < 0 ? '−' : '';
-  return `${sign}${Math.abs(percent).toFixed(2)}%`;
+  return `${sign}${formatPrice(Math.abs(percent), digits)}%`;
 }
 export function formatBytes(bytes: number): string {
   if (bytes < 1000) return `${bytes} B`;

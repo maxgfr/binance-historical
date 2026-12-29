@@ -3,6 +3,7 @@ import { MARKETS } from '@core/config';
 import type { KlineKind, Market } from '@core/types';
 import { CandleChart } from './components/CandleChart';
 import { CandleTable } from './components/CandleTable';
+import { Compare } from './components/Compare';
 import { ExportPanel } from './components/ExportPanel';
 import {
   useCandles,
@@ -12,15 +13,23 @@ import {
 } from './components/hooks';
 import type { Theme } from './components/hooks';
 import { Icon } from './components/Icon';
+import { Insights } from './components/Insights';
+import { Notice } from './components/Notice';
 import { Segmented } from './components/Segmented';
 import { SymbolPicker } from './components/SymbolPicker';
 import { intervalsFor } from './data/candles';
+import { saveBlob } from './download/sink';
 import { pricePrecision, summarize, summaryDays } from './lib/chart-data';
 import type { RangeSummary } from './lib/chart-data';
 import { formatChange, formatCompact, formatPrice } from './lib/number';
 import { DAY, formatTime, startOfDay } from './lib/time';
-import { defaultPair, readState, writeState } from './lib/url-state';
-import type { ViewState } from './lib/url-state';
+import {
+  defaultPair,
+  defaultVersus,
+  readState,
+  writeState,
+} from './lib/url-state';
+import type { View, ViewState } from './lib/url-state';
 
 const REPOSITORY = 'https://github.com/maxgfr/binance-historical';
 const MARKET_OPTIONS: { value: Market; label: string }[] = [
@@ -34,10 +43,12 @@ const KIND_LABELS: Record<KlineKind, string> = {
   index: 'Index price',
   premium: 'Premium index',
 };
-const VIEWS = [
+const VIEW_OPTIONS: { value: View; label: string }[] = [
   { value: 'chart', label: 'Chart' },
   { value: 'table', label: 'Table' },
-] as const;
+  { value: 'insights', label: 'Insights' },
+  { value: 'compare', label: 'Compare' },
+];
 const THEMES: Record<Theme, { next: Theme; icon: 'system' | 'sun' | 'moon' }> =
   {
     system: { next: 'light', icon: 'system' },
@@ -54,6 +65,7 @@ function defaultState(): ViewState {
     interval: '1d',
     view: 'chart',
     averages: false,
+    logarithmic: false,
     start: tomorrow - 30 * DAY,
     end: tomorrow,
   };
@@ -63,7 +75,8 @@ export function App() {
   const [state, setState] = useState(() =>
     readState(location.search, defaultState()),
   );
-  const { market, kind, pair, interval, view, averages, start, end } = state;
+  const { market, kind, pair, interval, view, averages, logarithmic } = state;
+  const { start, end } = state;
   const change = (next: Partial<ViewState>) =>
     setState((now) => ({ ...now, ...next }));
   useEffect(() => {
@@ -103,6 +116,7 @@ export function App() {
       kind: 'trade',
       pair: next === 'coin-m' ? `${base}USD_PERP` : `${base}USDT`,
       interval: intervals.includes(interval) ? interval : '1m',
+      versus: undefined,
     });
   };
   const changeKind = (next: KlineKind) => {
@@ -111,7 +125,7 @@ export function App() {
     if (market === 'coin-m' && next === 'index') symbol = pair.split('_')[0];
     if (market === 'coin-m' && kind === 'index' && next !== 'index')
       symbol = `${pair}_PERP`;
-    change({ kind: next, pair: symbol });
+    change({ kind: next, pair: symbol, versus: undefined });
   };
 
   const summary = useMemo(
@@ -124,6 +138,17 @@ export function App() {
   );
   const last = candles.candles.at(-1);
   const range = { start, end };
+  /** The views that show the candles of the chosen interval. */
+  const detailed = view === 'chart' || view === 'table';
+  const versus = state.versus ?? defaultVersus(state);
+  const snapshot = useRef<(() => HTMLCanvasElement) | null>(null);
+  const saveImage = () =>
+    snapshot
+      .current?.()
+      .toBlob(
+        (blob) => blob && saveBlob(blob, `${pair}_${interval}.png`),
+        'image/png',
+      );
   const loading = candles.status === 'loading';
   const empty = candles.status === 'ready' && !candles.candles.length;
 
@@ -213,44 +238,78 @@ export function App() {
                 ))}
               </select>
             )}
-            <div className="ml-auto flex items-center gap-3">
-              {view === 'chart' && (
-                <label className="flex h-9 cursor-pointer items-center gap-2 text-ink-2">
-                  <input
-                    type="checkbox"
-                    className="size-4"
-                    checked={averages}
-                    onChange={(event) =>
-                      change({ averages: event.target.checked })
-                    }
+            <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-2">
+              {(view === 'chart' || view === 'compare') && (
+                <div className="flex items-center gap-3">
+                  {view === 'chart' && (
+                    <Toggle
+                      label="Moving averages"
+                      short="MA"
+                      checked={averages}
+                      onChange={(next) => change({ averages: next })}
+                    />
+                  )}
+                  <Toggle
+                    label="Log scale"
+                    short="Log"
+                    checked={logarithmic}
+                    onChange={(next) => change({ logarithmic: next })}
                   />
-                  <span className="max-sm:sr-only">Moving averages</span>
-                  <span className="sm:hidden" aria-hidden="true">
-                    MA
-                  </span>
-                </label>
+                  {view === 'chart' && (
+                    <button
+                      type="button"
+                      className="button button-quiet w-9 px-0"
+                      aria-label="Save the chart as an image"
+                      title="Save the chart as an image"
+                      disabled={!candles.candles.length || candles.stale}
+                      onClick={saveImage}
+                    >
+                      <Icon name="image" />
+                    </button>
+                  )}
+                </div>
               )}
               <Segmented
                 label="View"
-                options={VIEWS}
+                options={VIEW_OPTIONS}
                 value={view}
                 onChange={(next) => change({ view: next })}
               />
             </div>
-            <div className="w-full overflow-x-auto [scrollbar-width:none]">
-              <Segmented
-                label="Interval"
-                options={intervalsFor(market).map((value) => ({
-                  value,
-                  label: value,
-                }))}
-                value={interval}
-                onChange={(next) => change({ interval: next })}
-              />
-            </div>
+            {detailed && (
+              <div className="w-full overflow-x-auto [scrollbar-width:none]">
+                <Segmented
+                  label="Interval"
+                  options={intervalsFor(market).map((value) => ({
+                    value,
+                    label: value,
+                  }))}
+                  value={interval}
+                  onChange={(next) => change({ interval: next })}
+                />
+              </div>
+            )}
           </div>
 
+          {view === 'insights' && (
+            <div className="relative min-h-0 flex-1">
+              <Insights series={{ market, kind, pair, interval }} dark={dark} />
+            </div>
+          )}
+          {view === 'compare' && (
+            <div className="relative min-h-0 flex-1">
+              <Compare
+                series={{ market, kind, pair, interval }}
+                versus={versus}
+                onVersusChange={(next) => change({ versus: next })}
+                symbols={symbols}
+                dark={dark}
+                logarithmic={logarithmic}
+              />
+            </div>
+          )}
           <div
+            hidden={!detailed}
             className="relative min-h-0 flex-1"
             aria-busy={loading || candles.loadingOlder}
           >
@@ -258,13 +317,16 @@ export function App() {
               className={`absolute inset-0 transition-opacity duration-200 ${loading && candles.candles.length ? 'opacity-40' : ''}`}
               inert={loading || undefined}
             >
-              {candles.candles.length > 0 &&
+              {detailed &&
+                candles.candles.length > 0 &&
                 (view === 'chart' ? (
                   <CandleChart
                     series={candles.series}
                     candles={candles.candles}
                     complete={candles.complete}
                     averages={averages}
+                    logarithmic={logarithmic}
+                    snapshot={snapshot}
                     dark={dark}
                     range={range}
                     onRangeChange={change}
@@ -281,15 +343,11 @@ export function App() {
             </div>
             {loading && !candles.candles.length && <ChartSkeleton />}
             {candles.status === 'error' && (
-              <Notice title={`${pair} did not load`} text={candles.error!}>
-                <button
-                  type="button"
-                  className="button button-outline"
-                  onClick={candles.retry}
-                >
-                  <Icon name="retry" /> Try again
-                </button>
-              </Notice>
+              <Notice
+                title={`${pair} did not load`}
+                text={candles.error!}
+                onRetry={candles.retry}
+              />
             )}
             {empty && (
               <Notice
@@ -322,7 +380,13 @@ export function App() {
                 precision={precision}
               />
             ) : (
-              <p>{candles.complete && !empty ? 'Full history loaded.' : ''}</p>
+              <p>
+                {detailed
+                  ? candles.complete && !empty
+                    ? 'Full history loaded.'
+                    : ''
+                  : 'From daily candles.'}
+              </p>
             )}
             <p className="ml-auto text-right whitespace-nowrap max-md:hidden">
               Not affiliated with Binance
@@ -427,6 +491,34 @@ function Summary({
   );
 }
 
+function Toggle({
+  label,
+  short,
+  checked,
+  onChange,
+}: {
+  label: string;
+  /** Shown on phones. */
+  short: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex h-9 cursor-pointer items-center gap-2 text-ink-2 transition-colors hover:text-ink">
+      <input
+        type="checkbox"
+        className="size-4"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className="max-sm:sr-only">{label}</span>
+      <span className="sm:hidden" aria-hidden="true">
+        {short}
+      </span>
+    </label>
+  );
+}
+
 function ChartSkeleton() {
   const heights = [38, 44, 41, 52, 60, 55, 63, 71, 66, 58, 49, 54, 62, 70, 76];
   return (
@@ -442,27 +534,6 @@ function ChartSkeleton() {
           style={{ height: `${height}%`, animationDelay: `${i * 40}ms` }}
         />
       ))}
-    </div>
-  );
-}
-
-function Notice({
-  title,
-  text,
-  children,
-}: {
-  title: string;
-  text: string;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div
-      role="alert"
-      className="absolute inset-0 grid place-content-center justify-items-center gap-3 p-6 text-center"
-    >
-      <p className="text-base font-semibold">{title}</p>
-      <p className="max-w-md text-ink-2">{text}</p>
-      {children}
     </div>
   );
 }

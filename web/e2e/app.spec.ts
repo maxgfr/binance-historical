@@ -345,3 +345,85 @@ test('writes several symbols into a folder without replacing a file', async ({
     [name('ETHUSDT', ' (1)')]: 33,
   });
 });
+
+test('summarises the whole history of a symbol', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('group', { name: 'View' }).getByText('Insights').click();
+  await expect(page).toHaveURL(/view=insights/);
+  const report = page.getByRole('region', { name: 'Insights on BTCUSDT' });
+  await expect(report.getByText('Since the first day')).toBeVisible();
+  await expect(report.getByText('2020-01-01', { exact: true })).toBeVisible();
+  const months = report
+    .getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name: '2024' }) })
+    .getByRole('cell');
+  // Twelve months and the whole year; the exchange lives in June.
+  await expect(months).toHaveCount(13);
+  await expect(months.nth(5)).toHaveText(/%$/);
+  await expect(months.nth(6)).toHaveText('');
+  await expect(
+    report.getByRole('figure', { name: /Distance from the highest close/ }),
+  ).toBeVisible();
+  await expect(report.getByText(/^Busiest: /)).toBeVisible();
+
+  await page.goto('/?market=usd-m&kind=premium&view=insights');
+  await expect(
+    page.getByText('No insights for the premium index'),
+  ).toBeVisible();
+});
+
+test('compares symbols from the first day they share', async ({
+  page,
+  exchange,
+}) => {
+  await page.goto('/?view=compare');
+  const symbols = page
+    .getByRole('list', { name: 'Symbols compared' })
+    .getByRole('listitem')
+    .filter({ hasText: 'USDT' });
+  await expect(symbols).toHaveText([
+    /^BTCUSDT.*%/,
+    /^ETHUSDT.*%/,
+    /^SOLUSDT.*%/,
+  ]);
+  await expect(page.getByTestId('comparison')).toHaveText(
+    'Change from 2023-06-17 to 2024-06-15',
+  );
+  await page.getByRole('group', { name: 'Period' }).getByText('All').click();
+  await expect(page.getByTestId('comparison')).toHaveText(
+    'Change from 2020-01-01 to 2024-06-15',
+  );
+  await page.getByRole('checkbox', { name: 'Log scale' }).check();
+  await expect(page).toHaveURL(/log=1/);
+  await page
+    .getByRole('button', { name: 'Remove SOLUSDT from the comparison' })
+    .click();
+  await expect(symbols).toHaveCount(2);
+  await expect(page).toHaveURL(/vs=ETHUSDT(&|$)/);
+
+  // One symbol that fails leaves the others in place.
+  exchange.down = (url) => url.includes('LUNAUSDT');
+  await page.goto('/?view=compare&vs=ETHUSDT,LUNAUSDT');
+  await expect(page.getByRole('alert')).toContainText(
+    'No daily candles for LUNAUSDT',
+    { timeout: 15_000 },
+  );
+  await expect(symbols.nth(1)).toHaveText(/^ETHUSDT.*%/);
+});
+
+test('saves the chart as an image, on a logarithmic scale', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(summary(page)).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Log scale' }).check();
+  await expect(page).toHaveURL(/log=1/);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Save the chart as an image' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/BTCUSDT.*\.png$/);
+  const image = await readFile(await download.path());
+  expect(image.subarray(1, 4).toString()).toBe('PNG');
+  expect(image.length).toBeGreaterThan(5000);
+});

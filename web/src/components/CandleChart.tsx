@@ -6,7 +6,9 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
+  PriceScaleMode,
 } from 'lightweight-charts';
+import type { RefObject } from 'react';
 import type {
   IChartApi,
   ISeriesApi,
@@ -15,6 +17,12 @@ import type {
 } from 'lightweight-charts';
 import type { Candle } from '@core/klines';
 import type { Series } from '../data/client';
+import {
+  BASE_OPTIONS,
+  fade,
+  frameOptions,
+  readColor,
+} from '../lib/chart-theme';
 import {
   indexToTime,
   movingAverage,
@@ -30,7 +38,10 @@ interface Props {
   /** The first candle is the first one that exists. */
   complete: boolean;
   averages: boolean;
+  logarithmic: boolean;
   dark: boolean;
+  /** Receives the function that draws the current view as a picture. */
+  snapshot: RefObject<(() => HTMLCanvasElement) | null>;
   /** Dates of the export, drawn as a band whose edges can be dragged. */
   range: { start: number; end: number };
   onRangeChange: (range: { start: number; end: number }) => void;
@@ -47,24 +58,39 @@ interface Parts {
 }
 
 const seconds = (time: number) => (time / 1000) as UTCTimestamp;
-/** Resolves a token to a colour that a canvas understands. */
-function readColor(name: string): string {
-  const probe = document.createElement('span');
-  probe.style.color = `var(${name})`;
-  document.body.append(probe);
-  const color = getComputedStyle(probe).color;
-  probe.remove();
-  return color;
-}
-const fade = (color: string, alpha: number) =>
-  color.replace(/^rgb\((.*)\)$/, `rgba($1, ${alpha})`);
-
 /** The library converts whole indices only: two of them give the line for all the others. */
 function axis(chart: IChartApi) {
   const scale = chart.timeScale();
   const origin = scale.logicalToCoordinate(0 as Logical) ?? 0;
   const next = scale.logicalToCoordinate(1 as Logical) ?? 0;
   return { origin, spacing: next - origin || 1 };
+}
+
+/** Puts a chart, whose background is transparent, on a titled card. */
+function frame(chart: HTMLCanvasElement, title: string): HTMLCanvasElement {
+  const scale = devicePixelRatio || 1;
+  const margin = 16 * scale;
+  const header = 40 * scale;
+  const canvas = document.createElement('canvas');
+  canvas.width = chart.width + 2 * margin;
+  canvas.height = chart.height + header + margin;
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = readColor('--surface');
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.textBaseline = 'middle';
+  context.fillStyle = readColor('--ink');
+  context.font = `600 ${15 * scale}px 'Geist Variable', system-ui, sans-serif`;
+  context.fillText(title, margin, header / 2);
+  context.textAlign = 'right';
+  context.fillStyle = readColor('--ink-3');
+  context.font = `${11 * scale}px 'Geist Variable', system-ui, sans-serif`;
+  context.fillText(
+    'binance-historical.maxgfr.fr',
+    canvas.width - margin,
+    header / 2,
+  );
+  context.drawImage(chart, margin, header);
+  return canvas;
 }
 
 function chartColors() {
@@ -75,9 +101,7 @@ function chartColors() {
     down,
     upVolume: fade(up, 0.45),
     downVolume: fade(down, 0.45),
-    text: readColor('--ink-3'),
     ink: readColor('--ink-2'),
-    line: readColor('--line'),
     accent: readColor('--accent'),
   };
 }
@@ -87,7 +111,9 @@ export function CandleChart({
   candles,
   complete,
   averages,
+  logarithmic,
   dark,
+  snapshot,
   range,
   onRangeChange,
   onVisible,
@@ -140,17 +166,13 @@ export function CandleChart({
 
   useEffect(() => {
     const chart = createChart(container.current!, {
-      autoSize: true,
-      layout: {
-        background: { color: 'transparent' },
-        fontFamily: "'Geist Variable', system-ui, sans-serif",
-        fontSize: 11,
-        // Required by the licence of the library.
-        attributionLogo: true,
-      },
+      ...BASE_OPTIONS,
       crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderVisible: false },
-      timeScale: { borderVisible: false, rightOffset: 4, minBarSpacing: 0.5 },
+      timeScale: {
+        ...BASE_OPTIONS.timeScale,
+        rightOffset: 4,
+        minBarSpacing: 0.5,
+      },
     });
     parts.current = {
       chart,
@@ -211,23 +233,7 @@ export function CandleChart({
   useEffect(() => {
     const { chart, price, volume, fast, slow } = parts.current!;
     const colors = chartColors();
-    chart.applyOptions({
-      layout: {
-        textColor: colors.text,
-        panes: {
-          separatorColor: colors.line,
-          separatorHoverColor: colors.line,
-        },
-      },
-      grid: {
-        vertLines: { visible: false },
-        horzLines: { color: fade(colors.line, 0.6) },
-      },
-      crosshair: {
-        vertLine: { color: colors.text, labelBackgroundColor: colors.ink },
-        horzLine: { color: colors.text, labelBackgroundColor: colors.ink },
-      },
-    });
+    chart.applyOptions(frameOptions());
     price.applyOptions({
       upColor: colors.up,
       downColor: colors.down,
@@ -273,10 +279,8 @@ export function CandleChart({
     fast.setData(line(20));
     slow.setData(line(50));
     if (fresh && candles.length) {
-      const visible = Math.min(
-        candles.length,
-        Math.max(60, Math.round(chart.timeScale().width() / 7)),
-      );
+      // Not limited to the candles at hand: a few of them must not fill the screen.
+      const visible = Math.max(60, Math.round(chart.timeScale().width() / 7));
       chart.priceScale('right').applyOptions({ autoScale: true });
       chart.timeScale().setVisibleLogicalRange({
         from: candles.length - visible,
@@ -287,6 +291,21 @@ export function CandleChart({
     place.current();
   }, [candles, averages, dark, precision, key]);
 
+  useEffect(() => {
+    parts.current!.chart.priceScale('right').applyOptions({
+      mode: logarithmic ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+    });
+  }, [logarithmic]);
+  useEffect(() => {
+    snapshot.current = () =>
+      frame(
+        parts.current!.chart.takeScreenshot(),
+        `${series.pair}  ${interval}`,
+      );
+    return () => {
+      snapshot.current = null;
+    };
+  }, [snapshot, series.pair, interval]);
   useEffect(() => {
     parts.current!.chart.applyOptions({
       timeScale: { fixLeftEdge: complete },
