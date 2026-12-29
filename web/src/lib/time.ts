@@ -24,3 +24,28 @@ export function formatTime(time: number, interval: BinanceInterval): string {
     ? `${day} ${minutes}:${pad(date.getUTCSeconds())}`
     : `${day} ${minutes}`;
 }
+
+export const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+/** Monday first, like the insights. */
+export const WEEKDAYS = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
