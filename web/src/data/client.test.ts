@@ -59,7 +59,7 @@ describe('MarketClient', () => {
 
   it('falls back to the public data host when api.binance.com does not answer', async () => {
     exchange.intercept = (url) => {
-      if (url.startsWith('https://api.binance.com')) throw networkError();
+      if (url.startsWith('https://api.binance.com/')) throw networkError();
     };
     const client = new MarketClient('spot');
     const times = await all(client, Date.UTC(2024, 0, 1), Date.UTC(2024, 0, 2));

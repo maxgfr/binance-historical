@@ -235,7 +235,7 @@ test('explains a blocked market, and Spot falls back to the open host', async ({
   page,
   exchange,
 }) => {
-  exchange.down = (url) => !url.startsWith('https://data-api');
+  exchange.down = (url) => !url.startsWith('https://data-api.binance.vision/');
   await page.goto('/');
   await expect(summary(page)).toBeVisible();
   await page.getByRole('group', { name: 'Market' }).getByText('COIN-M').click();
